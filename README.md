@@ -10,27 +10,26 @@ le navigateur ne la voit jamais, et le chat n'est accessible qu'après connexion
 - `backend/`  : Flask (gunicorn), endpoints `/api/login` et `/api/chat`, jetons JWT.
 - Table `chat_users` créée dans la base n8n (séparée des tables n8n, aucune modification de n8n).
 
-## Déploiement sur la VM (172.20.75.98, à côté de n8n dans /opt/n8n)
+## Déploiement sur la VM (172.20.75.98, intégré à la pile n8n de /opt/n8n)
 
-La pile n8n (`/opt/n8n`) doit tourner et le workflow n8n doit être **ACTIVÉ**
-(sinon le webhook de production répond 404).
+Le chat n'a pas de docker-compose propre : ses services `soc-chat-api` et `soc-chat-web`
+sont déclarés dans `/opt/n8n/docker-compose.yml`, à côté de postgres, n8n, ollama et
+mitre-pgvector, et construits depuis `/opt/n8n/chat-app` (ce dépôt).
+Le workflow n8n doit être **ACTIVÉ** (sinon le webhook de production répond 404).
 
 ### Première installation
 
     cd /opt/n8n
     git clone <url-du-depot> chat-app
-    cd chat-app
-    cp .env.example .env
-    nano .env            # voir ci-dessous
-    chmod +x deploy.sh
-    docker network ls    # vérifier le nom du réseau n8n (N8N_NETWORK)
-    docker compose up -d --build
 
-À renseigner dans `.env` :
-- `DATABASE_URL` : mêmes identifiants que `/opt/n8n/.env` (POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB), hôte `postgres`.
-- `JWT_SECRET` : `openssl rand -hex 32`.
-- `N8N_CHAT_WEBHOOK_URL` : « Chat URL » du nœud Chat Trigger, hôte remplacé par `n8n:5678`.
-- `N8N_NETWORK` : nom du réseau docker de la pile n8n (par défaut `n8n_internal`).
+1. Ajoute les services `soc-chat-api` et `soc-chat-web` dans `/opt/n8n/docker-compose.yml`
+   (avec `build: ./chat-app/backend` et `build: ./chat-app/frontend`).
+2. Ajoute à `/opt/n8n/.env` les variables `CHAT_*` de [.env.example](.env.example)
+   (`CHAT_JWT_SECRET` : `openssl rand -hex 32`). Les identifiants Postgres de n8n sont réutilisés.
+3. Démarre seulement le chat :
+
+       cd /opt/n8n
+       docker compose up -d --build soc-chat-api soc-chat-web
 
 Au premier démarrage, la table `chat_users` et le compte `admin` / `admin` sont créés.
 Connecte-toi sur `http://172.20.75.98:8090` et **change ce mot de passe immédiatement**.
@@ -39,10 +38,11 @@ Connecte-toi sur `http://172.20.75.98:8090` et **change ce mot de passe immédia
 
 Sur le poste de développement : `git commit` puis `git push`. Sur la VM :
 
-    cd /opt/n8n/chat-app && ./deploy.sh
+    /opt/n8n/chat-app/deploy.sh
 
-Le script fait `git pull`, reconstruit les conteneurs et vérifie que l'API répond.
-Logs : `docker compose logs -f soc-chat-api`.
+Le script fait `git pull`, reconstruit uniquement les deux conteneurs du chat
+(n8n, postgres et ollama ne redémarrent pas) et vérifie que l'API répond.
+Logs : `cd /opt/n8n && docker compose logs -f soc-chat-api`.
 
 ## Utilisation
 Ouvre `http://172.20.75.98:8090`. Connexion, puis chat.

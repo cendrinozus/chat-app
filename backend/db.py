@@ -1,8 +1,10 @@
 """Accès base de données : Postgres (prod, base n8n) ou MySQL (dev local).
 
-Le choix se fait selon le schéma de DATABASE_URL :
-  - postgresql://user:pass@host:5432/base
-  - mysql://user:pass@host:3306/base
+Configuration, au choix :
+  - DATABASE_URL, dont le schéma choisit le pilote :
+      postgresql://user:pass@host:5432/base   ou   mysql://user:pass@host:3306/base
+  - ou variables séparées (Postgres), sans souci des caractères spéciaux du mot de passe :
+      DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
 """
 import os
 from urllib.parse import urlparse, unquote
@@ -15,7 +17,9 @@ try:
 except ImportError:
     pass
 
-DATABASE_URL = os.environ["DATABASE_URL"]
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+if not DATABASE_URL and not os.environ.get("DB_HOST"):
+    raise RuntimeError("Configurer DATABASE_URL ou DB_HOST/DB_NAME/DB_USER/DB_PASSWORD")
 _url = urlparse(DATABASE_URL)
 IS_MYSQL = _url.scheme.startswith("mysql")
 
@@ -34,7 +38,15 @@ def connect():
         )
     import psycopg2
 
-    return psycopg2.connect(DATABASE_URL)
+    if DATABASE_URL:
+        return psycopg2.connect(DATABASE_URL)
+    return psycopg2.connect(
+        host=os.environ["DB_HOST"],
+        port=int(os.environ.get("DB_PORT", "5432")),
+        dbname=os.environ["DB_NAME"],
+        user=os.environ["DB_USER"],
+        password=os.environ.get("DB_PASSWORD", ""),
+    )
 
 
 CREATE_USERS_TABLE = (
