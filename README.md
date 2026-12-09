@@ -32,7 +32,7 @@ Le workflow n8n doit être **ACTIVÉ** (sinon le webhook de production répond 4
        docker compose up -d --build soc-chat-api soc-chat-web
 
 Au premier démarrage, la table `chat_users` et le compte `admin` / `admin` sont créés.
-Connecte-toi sur `http://172.20.75.98:8090` et **change ce mot de passe immédiatement**.
+Connecte-toi sur `https://172.20.75.98` et **change ce mot de passe immédiatement**.
 
 ### Mises à jour
 
@@ -44,8 +44,23 @@ Le script fait `git pull`, reconstruit uniquement les deux conteneurs du chat
 (n8n, postgres et ollama ne redémarrent pas) et vérifie que l'API répond.
 Logs : `cd /opt/n8n && docker compose logs -f soc-chat-api`.
 
+### HTTPS
+
+Le chat est servi en HTTPS sur `https://172.20.75.98` (port 443) ; `http://172.20.75.98:8090`
+redirige vers HTTPS. Le certificat est lu dans `/etc/ssl/soc-chat` sur la VM :
+- s'il est absent, un certificat **auto-signé** est généré au premier démarrage
+  (le navigateur affiche un avertissement à accepter une fois) ;
+- pour un certificat de l'AD CA, sans avertissement :
+
+      sudo cp soc-chat.crt soc-chat.key /etc/ssl/soc-chat/
+      sudo chmod 600 /etc/ssl/soc-chat/soc-chat.key
+      cd /opt/n8n && docker compose restart soc-chat-web
+
+  Le certificat doit couvrir l'adresse utilisée (IP `172.20.75.98` ou nom DNS en SAN).
+  Pour un nom DNS, renseigne aussi `CHAT_TLS_CN` et `CHAT_CORS_ORIGINS` dans `/opt/n8n/.env`.
+
 ## Utilisation
-Ouvre `http://172.20.75.98:8090`. Connexion, puis chat.
+Ouvre `https://172.20.75.98`. Connexion, puis chat.
 Première ligne = référence d'alerte (`rule.id:550`, une IP, ou `/load <ref>`),
 ensuite tes questions.
 
@@ -77,7 +92,7 @@ Frontend :
   avec ou sans droits d'administration.
 
 ## Sécurité
-- Mets ce service derrière HTTPS (reverse proxy) et restreins l'accès au port 8090
+- Le chat est servi en HTTPS (voir plus haut). Restreins l'accès aux ports 443/8090
   à ton réseau d'administration.
 - Les mots de passe sont hachés en bcrypt. Change `JWT_SECRET` et ne le partage pas.
 - Ajoute d'autres comptes avec `create_user.py` ; il met aussi à jour un mot de passe existant.

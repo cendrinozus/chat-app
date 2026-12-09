@@ -25,7 +25,7 @@ docker compose ps soc-chat-api soc-chat-web
 echo "==> Test de l'API"
 sleep 3
 if docker exec soc-chat-api python -c "import urllib.request;print(urllib.request.urlopen('http://localhost:5000/api/health').read().decode())"; then
-  echo "OK : http://172.20.75.98:8090"
+  echo "OK : https://172.20.75.98"
 else
   echo "L'API ne répond pas : docker compose logs soc-chat-api" >&2
   exit 1
