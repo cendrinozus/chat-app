@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { sendMessage } from '../api.js'
 import PasswordDialog from './PasswordDialog.jsx'
 import UsersDialog from './UsersDialog.jsx'
+import logoCipres from '../assets/logo-cipres.png'
 
 function getSessionId() {
   let s = localStorage.getItem('soc_session')
@@ -49,17 +50,23 @@ export default function Chat({ token, username, isAdmin, onLogout }) {
   return (
     <div className="chat-app">
       <header className="chat-header">
-        <div className="title"><span className="dot" /> CIPRES SOC — Analyse d'alertes</div>
+        <div className="title">
+          <img src={logoCipres} alt="CIPRES" className="header-logo" />
+          <div>
+            <div className="name">CIPRES SOC</div>
+            <div className="tagline">Analyse d'alertes</div>
+          </div>
+        </div>
         <div className="actions">
           <button className="ghost" onClick={newSession}>Nouvelle session</button>
           {isAdmin && <button className="ghost" onClick={() => setDialog('users')}>Utilisateurs</button>}
           <button className="ghost" onClick={() => setDialog('password')}>Mot de passe</button>
-          <span className="user">{username}</span>
+          <span className="user"><span className="avatar">{username.slice(0, 2).toUpperCase()}</span>{username}</span>
           <button className="ghost" onClick={onLogout}>Déconnexion</button>
         </div>
       </header>
 
-      <main className="messages">
+      <main className="messages"><div className="thread">
         {messages.map((m, i) => (
           <div key={i} className={`bubble ${m.role} ${m.error ? 'error' : ''}`}>
             <div className="who">{m.role === 'user' ? username : 'Analyste IA'}</div>
@@ -73,17 +80,17 @@ export default function Chat({ token, username, isAdmin, onLogout }) {
           </div>
         )}
         <div ref={endRef} />
-      </main>
+      </div></main>
 
-      <form className="composer" onSubmit={send}>
+      <form className="composer" onSubmit={send}><div className="composer-inner">
         <input
           value={input}
           onChange={e => setInput(e.target.value)}
           placeholder="Référence (rule.id:550, une IP) ou question…"
           disabled={busy}
         />
-        <button disabled={busy || !input.trim()}>Envoyer</button>
-      </form>
+        <button className="btn-primary" disabled={busy || !input.trim()}>Envoyer</button>
+      </div></form>
 
       {dialog === 'password' && <PasswordDialog token={token} onClose={() => setDialog(null)} onExpired={onLogout} />}
       {dialog === 'users' && <UsersDialog token={token} currentUser={username} onClose={() => setDialog(null)} onExpired={onLogout} />}
