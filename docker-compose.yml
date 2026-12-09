@@ -28,9 +28,8 @@ services:
       - n8n_internal
 
 # Réseau de la pile n8n (/opt/n8n) pour joindre postgres et n8n par leur nom.
-# Docker préfixe le nom par celui du projet : depuis /opt/n8n, il devient n8n_n8n_internal.
 # Vérifier sur la VM avec : docker network ls
 networks:
   n8n_internal:
     external: true
-    name: ${N8N_NETWORK:-n8n_n8n_internal}
+    name: ${N8N_NETWORK:-n8n_internal}

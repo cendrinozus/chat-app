@@ -30,7 +30,7 @@ La pile n8n (`/opt/n8n`) doit tourner et le workflow n8n doit être **ACTIVÉ**
 - `DATABASE_URL` : mêmes identifiants que `/opt/n8n/.env` (POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB), hôte `postgres`.
 - `JWT_SECRET` : `openssl rand -hex 32`.
 - `N8N_CHAT_WEBHOOK_URL` : « Chat URL » du nœud Chat Trigger, hôte remplacé par `n8n:5678`.
-- `N8N_NETWORK` : nom réel du réseau `..._n8n_internal` (par défaut `n8n_n8n_internal`).
+- `N8N_NETWORK` : nom du réseau docker de la pile n8n (par défaut `n8n_internal`).
 
 Au premier démarrage, la table `chat_users` et le compte `admin` / `admin` sont créés.
 Connecte-toi sur `http://172.20.75.98:8090` et **change ce mot de passe immédiatement**.
