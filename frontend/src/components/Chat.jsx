@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState } from 'react'
+import { sendMessage } from '../api.js'
+import PasswordDialog from './PasswordDialog.jsx'
+import UsersDialog from './UsersDialog.jsx'
+
+function getSessionId() {
+  let s = localStorage.getItem('soc_session')
+  if (!s) {
+    s = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now())
+    localStorage.setItem('soc_session', s)
+  }
+  return s
+}
+
+const ACCUEIL = "Bonjour. Donne une référence d'alerte pour commencer : une IP, un numéro de règle comme rule.id:550, ou /load <référence>. Ensuite, pose tes questions."
+
+export default function Chat({ token, username, isAdmin, onLogout }) {
+  const [messages, setMessages] = useState([{ role: 'assistant', text: ACCUEIL }])
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [dialog, setDialog] = useState(null) // 'password' | 'users' | null
+  const endRef = useRef(null)
+
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, busy])
+
+  async function send(e) {
+    e?.preventDefault()
+    const text = input.trim()
+    if (!text || busy) return
+    setInput('')
+    setMessages(m => [...m, { role: 'user', text }])
+    setBusy(true)
+    try {
+      const out = await sendMessage(token, text, getSessionId())
+      setMessages(m => [...m, { role: 'assistant', text: out }])
+    } catch (ex) {
+      if (ex.message === 'SESSION_EXPIRED') { onLogout(); return }
+      setMessages(m => [...m, { role: 'assistant', text: `Erreur : ${ex.message}`, error: true }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function newSession() {
+    localStorage.removeItem('soc_session')
+    setMessages([{ role: 'assistant', text: 'Nouvelle session. Donne une référence d\'alerte.' }])
+  }
+
+  return (
+    <div className="chat-app">
+      <header className="chat-header">
+        <div className="title"><span className="dot" /> CIPRES SOC — Analyse d'alertes</div>
+        <div className="actions">
+          <button className="ghost" onClick={newSession}>Nouvelle session</button>
+          {isAdmin && <button className="ghost" onClick={() => setDialog('users')}>Utilisateurs</button>}
+          <button className="ghost" onClick={() => setDialog('password')}>Mot de passe</button>
+          <span className="user">{username}</span>
+          <button className="ghost" onClick={onLogout}>Déconnexion</button>
+        </div>
+      </header>
+
+      <main className="messages">
+        {messages.map((m, i) => (
+          <div key={i} className={`bubble ${m.role} ${m.error ? 'error' : ''}`}>
+            <div className="who">{m.role === 'user' ? username : 'Analyste IA'}</div>
+            <div className="txt">{m.text}</div>
+          </div>
+        ))}
+        {busy && (
+          <div className="bubble assistant">
+            <div className="who">Analyste IA</div>
+            <div className="txt typing"><span></span><span></span><span></span></div>
+          </div>
+        )}
+        <div ref={endRef} />
+      </main>
+
+      <form className="composer" onSubmit={send}>
+        <input
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          placeholder="Référence (rule.id:550, une IP) ou question…"
+          disabled={busy}
+        />
+        <button disabled={busy || !input.trim()}>Envoyer</button>
+      </form>
+
+      {dialog === 'password' && <PasswordDialog token={token} onClose={() => setDialog(null)} onExpired={onLogout} />}
+      {dialog === 'users' && <UsersDialog token={token} currentUser={username} onClose={() => setDialog(null)} onExpired={onLogout} />}
+    </div>
+  )
+}

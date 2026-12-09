@@ -1,0 +1,13 @@
+# Dépendances
+frontend/node_modules/
+backend/venv/
+backend/__pycache__/
+**/*.pyc
+
+# Build
+frontend/dist/
+
+# Secrets (jamais dans git)
+.env
+backend/.env
+.env.local
