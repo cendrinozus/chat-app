@@ -11,7 +11,10 @@ from passlib.hash import bcrypt
 
 import db as database
 
-JWT_SECRET = os.environ["JWT_SECRET"]
+JWT_SECRET = os.environ.get("JWT_SECRET", "")
+if len(JWT_SECRET) < 16:
+    # Un secret vide ou court permettrait de forger des jetons de session.
+    raise RuntimeError("JWT_SECRET absent ou trop court (16 caractères minimum, ex. openssl rand -hex 32)")
 N8N_CHAT_WEBHOOK_URL = os.environ.get("N8N_CHAT_WEBHOOK_URL", "").strip()
 if not N8N_CHAT_WEBHOOK_URL:
     print("ATTENTION : N8N_CHAT_WEBHOOK_URL n'est pas définie, le chat ne pourra pas joindre n8n.", flush=True)
