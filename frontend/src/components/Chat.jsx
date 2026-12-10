@@ -20,9 +20,16 @@ export default function Chat({ token, username, isAdmin, onLogout }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState(null) // 'password' | 'users' | null
+  const [waited, setWaited] = useState(0) // secondes d'attente de la réponse
   const endRef = useRef(null)
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, busy])
+
+  useEffect(() => {
+    if (!busy) { setWaited(0); return }
+    const t = setInterval(() => setWaited(w => w + 1), 1000)
+    return () => clearInterval(t)
+  }, [busy])
 
   async function send(e) {
     e?.preventDefault()
@@ -77,6 +84,11 @@ export default function Chat({ token, username, isAdmin, onLogout }) {
           <div className="bubble assistant">
             <div className="who">Analyste IA</div>
             <div className="txt typing"><span></span><span></span><span></span></div>
+            {waited >= 15 && (
+              <div className="waiting">
+                Analyse en cours depuis {Math.floor(waited / 60) > 0 ? `${Math.floor(waited / 60)} min ` : ''}{waited % 60} s — cela peut prendre quelques minutes.
+              </div>
+            )}
           </div>
         )}
         <div ref={endRef} />

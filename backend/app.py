@@ -19,6 +19,8 @@ N8N_CHAT_WEBHOOK_URL = os.environ.get("N8N_CHAT_WEBHOOK_URL", "").strip()
 if not N8N_CHAT_WEBHOOK_URL:
     print("ATTENTION : N8N_CHAT_WEBHOOK_URL n'est pas définie, le chat ne pourra pas joindre n8n.", flush=True)
 TOKEN_TTL_HOURS = int(os.environ.get("TOKEN_TTL_HOURS", "8"))
+# Une analyse par le LLM (Ollama sur CPU) peut prendre plusieurs minutes.
+N8N_TIMEOUT = int(os.environ.get("N8N_TIMEOUT", "600"))
 CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*")
 
 app = Flask(__name__)
@@ -227,8 +229,10 @@ def chat():
         return jsonify({"error": "URL du webhook n8n non configurée (N8N_CHAT_WEBHOOK_URL / CHAT_N8N_WEBHOOK_URL)"}), 500
     payload = {"action": "sendMessage", "sessionId": session_id, "chatInput": message}
     try:
-        r = requests.post(N8N_CHAT_WEBHOOK_URL, json=payload, timeout=150)
+        r = requests.post(N8N_CHAT_WEBHOOK_URL, json=payload, timeout=(10, N8N_TIMEOUT))
         r.raise_for_status()
+    except requests.ReadTimeout:
+        return jsonify({"error": f"l'analyse n'a pas abouti en {N8N_TIMEOUT // 60} min (workflow n8n trop long)"}), 504
     except requests.RequestException as exc:
         return jsonify({"error": f"n8n injoignable : {exc}"}), 502
 
