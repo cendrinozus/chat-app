@@ -21,7 +21,14 @@ export async function sendMessage(token, message, sessionId) {
   if (r.status === 401) throw new Error('SESSION_EXPIRED')
   const data = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(data.error || 'Erreur serveur')
-  return data.output
+  return data // { output, confirm? } : confirm = blocage d'IP à faire valider
+}
+
+export function blockIp(token, action, ip, sessionId) {
+  return authed(token, '/api/block', {
+    method: 'POST',
+    body: JSON.stringify({ action, ip, sessionId })
+  })
 }
 
 async function authed(token, path, options = {}) {

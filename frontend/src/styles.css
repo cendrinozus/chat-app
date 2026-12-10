@@ -110,6 +110,13 @@ body {
 .bubble.user .who { color: var(--cipres-100); }
 .bubble.error { border-color: #FCA5A5; border-left-color: var(--red-600); background: #FEF2F2; }
 .bubble.error .who { color: var(--red-600); }
+.bubble .confirm { display: flex; gap: 8px; margin-top: 10px; }
+.bubble .confirm .ghost { background: #fff; color: var(--cipres-700); border: 2px solid var(--cipres-600); padding: 6px 14px; font-weight: 600; }
+.bubble .confirm .ghost:hover { background: var(--cipres-50); }
+.btn-danger { background: var(--red-600); color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
+.btn-danger:hover { background: #B91C1C; }
+.btn-danger:disabled, .bubble .confirm .ghost:disabled { opacity: .5; cursor: not-allowed; }
+.bubble .decided { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--cipres-700); }
 
 .typing { display: inline-flex; gap: 4px; }
 .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--cipres-400); animation: blink 1.2s infinite both; }

@@ -87,6 +87,23 @@ Premier message = référence d'alerte (`rule.id:550`, une IP, ou `/load <ref>`)
 ensuite tes questions sur cette alerte. Une nouvelle référence remplace l'alerte
 chargée ; « Nouvelle session » repart d'une conversation vide.
 
+### Blocage d'IP depuis le chat (administrateurs)
+
+    /bloquer <IP>            # ajoute l'IP au groupe SOC-N8N-BLOCK de la FortiGate
+    /bloquer <IP> agent      # active response Wazuh sur l'agent de l'alerte chargée
+
+Rien n'est exécuté tout de suite : le chat affiche les boutons **Exécuter** / **Refuser**,
+comme le mail de validation. Après « Exécuter », le workflow applique les mêmes garde-fous
+que pour les alertes (IPv4 valide, IP d'infrastructure protégées, agent Wazuh réel pour le
+mode `agent`), exécute l'action, l'enregistre dans l'index `soc-n8n` (`origine: chat`,
+`demandeur`) et renvoie le résultat dans le chat. Les utilisateurs sans droits
+d'administration reçoivent un refus. Les IP protégées et l'adresse de la FortiGate sont
+définies dans le nœud « Préparer blocage (chat) » : garde-les identiques à celles de
+« Décision et garde-fous ».
+
+Attention : en dev, le backend local appelle le n8n de production, un blocage confirmé
+est donc réellement appliqué.
+
 ## Développement (poste Windows, hors docker)
 
 Le backend tourne sur ton poste avec MySQL local et appelle le n8n de la VM

@@ -216,58 +216,124 @@ def delete_user(user_id):
     return jsonify({"status": "ok"})
 
 
+def call_n8n(session_id, message, metadata):
+    """Envoie un message au Chat Trigger n8n et renvoie (texte de la réponse, None) ou (None, réponse d'erreur)."""
+    if not N8N_CHAT_WEBHOOK_URL:
+        return None, (jsonify({"error": "URL du webhook n8n non configurée (N8N_CHAT_WEBHOOK_URL / CHAT_N8N_WEBHOOK_URL)"}), 500)
+    payload = {"action": "sendMessage", "sessionId": session_id, "chatInput": message, "metadata": metadata}
+    try:
+        r = requests.post(N8N_CHAT_WEBHOOK_URL, json=payload, timeout=(10, N8N_TIMEOUT))
+        r.raise_for_status()
+    except requests.ReadTimeout:
+        return None, (jsonify({"error": f"l'analyse n'a pas abouti en {N8N_TIMEOUT // 60} min (workflow n8n trop long)"}), 504)
+    except requests.RequestException as exc:
+        return None, (jsonify({"error": f"n8n injoignable : {exc}"}), 502)
+
+    try:
+        body = r.json()
+    except ValueError:
+        body = {"output": r.text}
+    output = None
+    if isinstance(body, dict):
+        output = body.get("output")
+    elif isinstance(body, list) and body and isinstance(body[0], dict):
+        output = body[0].get("output")
+    return output or "(réponse vide)", None
+
+
+def is_admin_in_db(user_id):
+    conn = db()
+    cur = conn.cursor()
+    cur.execute("SELECT is_admin FROM chat_users WHERE id = %s", (user_id,))
+    row = cur.fetchone()
+    cur.close()
+    conn.close()
+    return bool(row and row[0])
+
+
+def session_key(data):
+    # La session n8n est préfixée par l'id utilisateur : chaque analyste a son fil isolé.
+    client_session = data.get("sessionId") or str(uuid.uuid4())
+    return f'{request.user["sub"]}:{client_session}'
+
+
 @app.post("/api/chat")
 @auth_required
 def chat():
     data = request.get_json(force=True, silent=True) or {}
     message = (data.get("message") or "").strip()
-    client_session = data.get("sessionId") or str(uuid.uuid4())
     if not message:
         return jsonify({"error": "message vide"}), 400
+    session_id = session_key(data)
 
-    # La session n8n est préfixée par l'id utilisateur : chaque analyste a son fil isolé.
-    session_id = f'{request.user["sub"]}:{client_session}'
-    if not N8N_CHAT_WEBHOOK_URL:
-        return jsonify({"error": "URL du webhook n8n non configurée (N8N_CHAT_WEBHOOK_URL / CHAT_N8N_WEBHOOK_URL)"}), 500
+    # /bloquer <IP> [fortigate|agent] : rien n'est exécuté ici, le navigateur demande d'abord
+    # une confirmation (comme les boutons Exécuter / Refuser du mail de validation).
+    block = sessions.parse_block(message)
+    if block is not None:
+        action, ip, erreur = block
+        if erreur:
+            return jsonify({"output": erreur})
+        if not is_admin_in_db(request.user["sub"]):
+            return jsonify({"output": "Le blocage d'IP est réservé aux administrateurs du chat."})
+        current_ref, _ = sessions.load(session_id)
+        if action == "bloquer_ip_agent" and not current_ref:
+            return jsonify({"output": "Le blocage sur un agent Wazuh utilise l'agent de l'alerte chargée : "
+                                      "charge d'abord une alerte, ou bloque sur la FortiGate (/bloquer " + ip + ")."})
+        cible = "la FortiGate (groupe de blocage)" if action == "bloquer_ip_fortigate" else f"l'agent Wazuh de l'alerte {current_ref}"
+        return jsonify({
+            "output": f"Bloquer l'IP {ip} sur {cible} ? Confirme ou refuse ci-dessous.",
+            "confirm": {"action": action, "ip": ip},
+        })
 
     # Le contexte (alerte chargée, historique) est tenu ici et transmis à n8n à chaque message.
     current_ref, history = sessions.load(session_id)
     alert_ref, premier, question = sessions.parse_message(message, current_ref)
     if premier:
         history = []
-    payload = {
-        "action": "sendMessage",
-        "sessionId": session_id,
-        "chatInput": message,
-        "metadata": {
-            "alertRef": alert_ref,
-            "premier": premier,
-            "question": question,
-            "history": history[-sessions.MAX_HISTORY:],
-        },
-    }
-    try:
-        r = requests.post(N8N_CHAT_WEBHOOK_URL, json=payload, timeout=(10, N8N_TIMEOUT))
-        r.raise_for_status()
-    except requests.ReadTimeout:
-        return jsonify({"error": f"l'analyse n'a pas abouti en {N8N_TIMEOUT // 60} min (workflow n8n trop long)"}), 504
-    except requests.RequestException as exc:
-        return jsonify({"error": f"n8n injoignable : {exc}"}), 502
-
-    try:
-        body = r.json()
-    except ValueError:
-        body = {"output": r.text}
-
-    output = None
-    if isinstance(body, dict):
-        output = body.get("output")
-    elif isinstance(body, list) and body and isinstance(body[0], dict):
-        output = body[0].get("output")
-    output = output or "(réponse vide)"
+    output, error = call_n8n(session_id, message, {
+        "alertRef": alert_ref,
+        "premier": premier,
+        "question": question,
+        "history": history[-sessions.MAX_HISTORY:],
+    })
+    if error:
+        return error
 
     if question:
         history.append("Utilisateur: " + question)
+    history.append("Analyste: " + output)
+    sessions.save(session_id, request.user["sub"], alert_ref, history)
+    return jsonify({"output": output})
+
+
+@app.post("/api/block")
+@admin_required
+def block_ip():
+    """Exécute un blocage confirmé dans le chat : le workflow n8n applique ses garde-fous puis agit."""
+    data = request.get_json(force=True, silent=True) or {}
+    action = data.get("action")
+    ip = (data.get("ip") or "").strip()
+    if action not in sessions.BLOCK_MODES.values() or not sessions.is_ipv4(ip):
+        return jsonify({"error": "action ou IP invalide"}), 400
+    session_id = session_key(data)
+    alert_ref, history = sessions.load(session_id)
+    if action == "bloquer_ip_agent" and not alert_ref:
+        return jsonify({"error": "aucune alerte chargée pour désigner l'agent Wazuh"}), 400
+
+    output, error = call_n8n(session_id, f"/bloquer {ip}", {
+        "commande": "bloquer",
+        "action": action,
+        "cible": ip,
+        "demandeur": request.user["username"],
+        "alertRef": alert_ref,
+        "premier": False,
+        "question": "",
+        "history": history[-sessions.MAX_HISTORY:],
+    })
+    if error:
+        return error
+    mode = "FortiGate" if action == "bloquer_ip_fortigate" else "agent Wazuh"
+    history.append(f"Utilisateur: blocage de l'IP {ip} ({mode}) confirmé")
     history.append("Analyste: " + output)
     sessions.save(session_id, request.user["sub"], alert_ref, history)
     return jsonify({"output": output})

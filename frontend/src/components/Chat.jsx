@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { sendMessage } from '../api.js'
+import { sendMessage, blockIp } from '../api.js'
 import PasswordDialog from './PasswordDialog.jsx'
 import UsersDialog from './UsersDialog.jsx'
 import logoCipres from '../assets/logo-cipres.png'
@@ -13,7 +13,7 @@ function getSessionId() {
   return s
 }
 
-const ACCUEIL = "Bonjour. Donne une référence d'alerte pour commencer : une IP, un numéro de règle comme rule.id:550, ou /load <référence>. Ensuite, pose tes questions."
+const ACCUEIL = "Bonjour. Donne une référence d'alerte pour commencer : une IP, un numéro de règle comme rule.id:550, ou /load <référence>. Ensuite, pose tes questions. Administrateurs : /bloquer <IP> [fortigate|agent] bloque une IP après confirmation."
 
 export default function Chat({ token, username, isAdmin, onLogout }) {
   const [messages, setMessages] = useState([{ role: 'assistant', text: ACCUEIL }])
@@ -39,8 +39,28 @@ export default function Chat({ token, username, isAdmin, onLogout }) {
     setMessages(m => [...m, { role: 'user', text }])
     setBusy(true)
     try {
-      const out = await sendMessage(token, text, getSessionId())
-      setMessages(m => [...m, { role: 'assistant', text: out }])
+      const data = await sendMessage(token, text, getSessionId())
+      setMessages(m => [...m, { role: 'assistant', text: data.output, confirm: data.confirm }])
+    } catch (ex) {
+      if (ex.message === 'SESSION_EXPIRED') { onLogout(); return }
+      setMessages(m => [...m, { role: 'assistant', text: `Erreur : ${ex.message}`, error: true }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Réponse aux boutons Exécuter / Refuser d'une demande de blocage d'IP.
+  async function decide(index, approved) {
+    const c = messages[index].confirm
+    setMessages(m => m.map((x, i) => (i === index ? { ...x, confirm: null, decided: approved ? 'Exécution demandée' : 'Refusé' } : x)))
+    if (!approved) {
+      setMessages(m => [...m, { role: 'assistant', text: `Blocage de ${c.ip} annulé.` }])
+      return
+    }
+    setBusy(true)
+    try {
+      const data = await blockIp(token, c.action, c.ip, getSessionId())
+      setMessages(m => [...m, { role: 'assistant', text: data.output }])
     } catch (ex) {
       if (ex.message === 'SESSION_EXPIRED') { onLogout(); return }
       setMessages(m => [...m, { role: 'assistant', text: `Erreur : ${ex.message}`, error: true }])
@@ -78,6 +98,13 @@ export default function Chat({ token, username, isAdmin, onLogout }) {
           <div key={i} className={`bubble ${m.role} ${m.error ? 'error' : ''}`}>
             <div className="who">{m.role === 'user' ? username : 'Analyste IA'}</div>
             <div className="txt">{m.text}</div>
+            {m.confirm && (
+              <div className="confirm">
+                <button className="btn-danger" disabled={busy} onClick={() => decide(i, true)}>Exécuter</button>
+                <button className="ghost" disabled={busy} onClick={() => decide(i, false)}>Refuser</button>
+              </div>
+            )}
+            {m.decided && <div className="decided">{m.decided}</div>}
           </div>
         ))}
         {busy && (
@@ -98,7 +125,7 @@ export default function Chat({ token, username, isAdmin, onLogout }) {
         <input
           value={input}
           onChange={e => setInput(e.target.value)}
-          placeholder="Référence (rule.id:550, une IP) ou question…"
+          placeholder="Référence (rule.id:550, une IP), question, ou /bloquer <IP>…"
           disabled={busy}
         />
         <button className="btn-primary" disabled={busy || !input.trim()}>Envoyer</button>

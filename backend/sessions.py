@@ -17,6 +17,35 @@ _IP = re.compile(r"^(\d{1,3}\.){3}\d{1,3}$")
 _NUM = re.compile(r"^\d{1,10}$")
 _FIELD = re.compile(r"^[a-z0-9_.]+:\S", re.IGNORECASE)
 _LOAD = re.compile(r"^/load\s+", re.IGNORECASE)
+_BLOCK = re.compile(r"^/(?:bloquer|block)\b\s*(\S*)\s*(\S*)\s*$", re.IGNORECASE)
+_IPV4 = re.compile(r"^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$")
+BLOCK_MODES = {"fortigate": "bloquer_ip_fortigate", "agent": "bloquer_ip_agent"}
+USAGE_BLOCK = (
+    "Usage : /bloquer <IP> [fortigate|agent]. « fortigate » (par défaut) ajoute l'IP au groupe "
+    "de blocage de la FortiGate ; « agent » la bloque sur l'agent Wazuh de l'alerte chargée."
+)
+
+
+def is_ipv4(value):
+    return bool(_IPV4.match(value or ""))
+
+
+def parse_block(message):
+    """Reconnaît /bloquer <IP> [fortigate|agent].
+
+    Renvoie None si ce n'est pas une commande de blocage, sinon (action, ip, erreur).
+    """
+    m = _BLOCK.match(message)
+    if not m:
+        return None
+    ip, mode = m.group(1), (m.group(2) or "fortigate").lower()
+    if not ip:
+        return None, None, USAGE_BLOCK
+    if not is_ipv4(ip):
+        return None, None, f"« {ip} » n'est pas une adresse IPv4 valide. " + USAGE_BLOCK
+    if mode not in BLOCK_MODES:
+        return None, None, f"Mode « {mode} » inconnu. " + USAGE_BLOCK
+    return BLOCK_MODES[mode], ip, None
 
 
 def parse_message(message, current_ref):
