@@ -13,7 +13,7 @@ function getSessionId() {
   return s
 }
 
-const ACCUEIL = "Bonjour. Donne une référence d'alerte pour commencer : une IP, un numéro de règle comme rule.id:550, ou /load <référence>. Ensuite, pose tes questions. Administrateurs : /bloquer <IP> [fortigate|agent] bloque une IP après confirmation."
+const ACCUEIL = "Bonjour. Donne une référence d'alerte pour commencer : une IP, un numéro de règle comme rule.id:550, ou /load <référence>. Ensuite, pose tes questions. /bloques affiche les IP bloquées sur la FortiGate. Administrateurs : /bloquer <IP> [fortigate|agent] bloque une IP après confirmation."
 
 export default function Chat({ token, username, isAdmin, onLogout }) {
   const [messages, setMessages] = useState([{ role: 'assistant', text: ACCUEIL }])

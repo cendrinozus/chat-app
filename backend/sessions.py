@@ -22,8 +22,23 @@ _IPV4 = re.compile(r"^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3
 BLOCK_MODES = {"fortigate": "bloquer_ip_fortigate", "agent": "bloquer_ip_agent"}
 USAGE_BLOCK = (
     "Usage : /bloquer <IP> [fortigate|agent]. « fortigate » (par défaut) ajoute l'IP au groupe "
-    "de blocage de la FortiGate ; « agent » la bloque sur l'agent Wazuh de l'alerte chargée."
+    "de blocage de la FortiGate ; « agent » la bloque sur l'agent Wazuh de l'alerte chargée. "
+    "/bloques affiche les IP bloquées sur la FortiGate."
 )
+
+
+# Liste des IP bloquées sur la FortiGate : commande courte ou question en langage courant
+# (« quelles IP sont bloquées ? », « affiche les IP bloquées sur le fortigate »...).
+_LIST_CMD = re.compile(r"^/(?:bloqu[ée]e?s|blocages|blocked)\s*$", re.IGNORECASE)
+_LIST_ASK = re.compile(
+    r"(liste|affiche|montre|donne|voir|quel(?:le)?s?|combien|lesquelles).{0,40}\b(ip|adresses?)\b.{0,30}bloqu[ée]e?s"
+    r"|\b(ip|adresses?)\s+(?:actuellement\s+|d[ée]j[aà]\s+)?bloqu[ée]e?s\s*(?:sur\s+(?:la\s+|le\s+)?forti\w*)?\s*\??$",
+    re.IGNORECASE,
+)
+
+
+def is_list_blocks(message):
+    return bool(_LIST_CMD.match(message) or _LIST_ASK.search(message))
 
 
 def is_ipv4(value):

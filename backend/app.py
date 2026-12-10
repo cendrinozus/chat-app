@@ -287,6 +287,23 @@ def chat():
 
     # Le contexte (alerte chargée, historique) est tenu ici et transmis à n8n à chaque message.
     current_ref, history = sessions.load(session_id)
+
+    # Liste des IP bloquées sur la FortiGate : lecture seule, ouverte à tous les utilisateurs.
+    # L'alerte chargée et l'historique sont conservés pour la suite de la conversation.
+    if sessions.is_list_blocks(message):
+        output, error = call_n8n(session_id, message, {
+            "commande": "lister_blocages",
+            "alertRef": None,
+            "premier": False,
+            "question": "",
+            "history": [],
+        })
+        if error:
+            return error
+        history.append("Utilisateur: " + message)
+        history.append("Analyste: " + output)
+        sessions.save(session_id, request.user["sub"], current_ref, history)
+        return jsonify({"output": output})
     alert_ref, premier, question = sessions.parse_message(message, current_ref)
     if premier:
         history = []

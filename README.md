@@ -101,6 +101,11 @@ d'administration reçoivent un refus. Les IP protégées et l'adresse de la Fort
 définies dans le nœud « Préparer blocage (chat) » : garde-les identiques à celles de
 « Décision et garde-fous ».
 
+Pour voir les IP bloquées sur la FortiGate (tous les utilisateurs, lecture seule) :
+`/bloques`, ou une question comme « quelles IP sont bloquées ? ». Le chat liste les membres
+du groupe `SOC-N8N-BLOCK`, avec leur commentaire (demandeur, alerte). L'alerte chargée
+et la conversation en cours sont conservées.
+
 Attention : en dev, le backend local appelle le n8n de production, un blocage confirmé
 est donc réellement appliqué.
 
