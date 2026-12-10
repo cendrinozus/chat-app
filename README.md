@@ -7,8 +7,20 @@ le navigateur ne la voit jamais, et le chat n'est accessible qu'après connexion
 
 ## Architecture
 - `frontend/` : React (Vite), servi par nginx, qui relaie `/api` vers Flask.
-- `backend/`  : Flask (gunicorn), endpoints `/api/login` et `/api/chat`, jetons JWT.
-- Table `chat_users` créée dans la base n8n (séparée des tables n8n, aucune modification de n8n).
+- `backend/`  : Flask (gunicorn), endpoints `/api/login`, `/api/chat`, gestion des comptes, jetons JWT.
+- Tables `chat_users` (comptes) et `chat_sessions` (contexte des conversations) créées
+  dans la base n8n, séparées des tables n8n (aucune modification de n8n).
+
+### Contexte des conversations
+Le backend garde, pour chaque conversation, l'alerte chargée et les 12 derniers échanges
+(table `chat_sessions`, purgée après 30 jours). À chaque message il envoie ce contexte
+au workflow dans `metadata` (`alertRef`, `premier`, `question`, `history`) ; le workflow
+ne stocke plus rien lui-même, ce qui évite les pertes de contexte entre exécutions
+simultanées. Le workflow à importer est `n8n/CIPRES SOC - 4.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
+(nœuds « Contexte session », « Construire prompt » et « Memoire et reponse »).
+
+Une analyse peut durer jusqu'à **15 minutes** (backend, gunicorn et nginx sont réglés en
+conséquence) ; au-delà, le chat affiche « l'analyse n'a pas abouti ».
 
 ## Déploiement sur la VM (172.20.75.98, intégré à la pile n8n de /opt/n8n)
 
@@ -40,9 +52,19 @@ Sur le poste de développement : `git commit` puis `git push`. Sur la VM :
 
     /opt/n8n/chat-app/deploy.sh
 
-Le script fait `git pull`, reconstruit uniquement les deux conteneurs du chat
+Le script (lancé avec sudo si besoin) vérifie les variables `CHAT_*` de `/opt/n8n/.env`,
+fait `git pull`, reconstruit uniquement les deux conteneurs du chat
 (n8n, postgres et ollama ne redémarrent pas) et vérifie que l'API répond.
 Logs : `cd /opt/n8n && docker compose logs -f soc-chat-api`.
+
+Après une modification de `/opt/n8n/.env`, recrée les conteneurs pour qu'ils relisent
+les variables : `docker compose up -d --force-recreate soc-chat-api soc-chat-web`.
+Si `git pull` refuse le dépôt (« dubious ownership ») : `sudo chown -R cipres:cipres /opt/n8n/chat-app`.
+
+### Workflow n8n
+Quand le workflow change, importe-le dans le workflow existant (menu ⋯ → *Import from File*)
+pour garder le même webhook (`5ee3f4ac-…`), enregistre, et vérifie qu'il reste **actif**.
+Déploie le backend avant le workflow : l'ancien backend n'envoie pas de `metadata`.
 
 ### HTTPS
 
@@ -61,38 +83,65 @@ redirige vers HTTPS. Le certificat est lu dans `/etc/ssl/soc-chat` sur la VM :
 
 ## Utilisation
 Ouvre `https://172.20.75.98`. Connexion, puis chat.
-Première ligne = référence d'alerte (`rule.id:550`, une IP, ou `/load <ref>`),
-ensuite tes questions.
+Premier message = référence d'alerte (`rule.id:550`, une IP, ou `/load <ref>`),
+ensuite tes questions sur cette alerte. Une nouvelle référence remplace l'alerte
+chargée ; « Nouvelle session » repart d'une conversation vide.
 
-## Développement (hors docker)
-Backend :
+## Développement (poste Windows, hors docker)
 
-    cd backend && pip install -r requirements.txt
-    cp .env.example .env    # puis renseigne DATABASE_URL (MySQL local), JWT_SECRET...
-    python init_db.py && python create_user.py analyste motdepasse
-    python app.py
+Le backend tourne sur ton poste avec MySQL local et appelle le n8n de la VM
+(port 5678 publié sur `172.20.75.98`). Le frontend Vite relaie `/api` vers ce backend.
 
-En dev, le backend utilise MySQL local : `DATABASE_URL=mysql://root:mdp@localhost:3306/soc_chat`
-(crée d'abord la base : `CREATE DATABASE soc_chat CHARACTER SET utf8mb4;`).
-Le pilote est choisi d'après le schéma de l'URL (`mysql://` ou `postgresql://`),
-la prod docker reste donc sur Postgres sans changement. `backend/.env` est chargé
-automatiquement au démarrage.
+Prérequis : Python 3.12, Node.js 18+, MySQL local, accès réseau à `172.20.75.98:5678`,
+workflow n8n à jour et **actif**.
 
-Frontend :
+1. Base MySQL (une fois) :
 
-    cd frontend && npm install && npm run dev
-    # http://localhost:5173, /api relayé vers le Flask local par Vite.
+       CREATE DATABASE soc_chat CHARACTER SET utf8mb4;
+
+2. Backend (PowerShell, depuis `chat-app`) :
+
+       cd backend
+       python -m venv venv            # une fois
+       .\venv\Scripts\Activate.ps1
+       pip install -r requirements.txt
+       copy .env.example .env         # une fois, puis renseigne DATABASE_URL
+       python app.py                  # http://localhost:5000
+
+   Dans `backend/.env`, seul le mot de passe MySQL de `DATABASE_URL` est en général à changer
+   (caractères `@ : / #` encodés en URL, ex. `@` → `%40`). Les tables et le compte
+   `admin` / `admin` sont créés au démarrage. Vérification : `http://localhost:5000/api/health`.
+
+3. Frontend (second terminal) :
+
+       cd frontend
+       npm install                    # une fois
+       npm run dev                    # http://localhost:5173
+
+Le pilote de base est choisi d'après `DATABASE_URL` (`mysql://` en dev) ; sans
+`DATABASE_URL`, le backend lit `DB_HOST`, `DB_NAME`… (Postgres de n8n en prod).
+`backend/.env` ne sert qu'en dev : la prod lit les variables `CHAT_*` de `/opt/n8n/.env`
+(voir [.env.example](.env.example)).
+
+Problèmes fréquents :
+- « l'analyse n'a pas abouti » ou erreur de connexion à n8n : vérifie que le workflow est
+  actif et que `http://172.20.75.98:5678` répond depuis ton poste.
+- Le chat redemande une référence d'alerte à chaque question : le workflow importé n'est
+  pas la version 4, ou le backend lancé est une ancienne version.
 
 ## Comptes
 - Au démarrage, le backend crée la table `chat_users` et, s'il n'existe pas, le compte
   administrateur **admin / admin** (modifiable via `DEFAULT_ADMIN_USERNAME` / `DEFAULT_ADMIN_PASSWORD`).
   **Change ce mot de passe dès la première connexion.**
 - Bouton « Mot de passe » : chaque utilisateur change son propre mot de passe.
-- Bouton « Utilisateurs » (administrateurs seulement) : liste et création de comptes,
-  avec ou sans droits d'administration.
+- Bouton « Utilisateurs » (administrateurs seulement) : liste, création (avec ou sans
+  droits d'administration), réinitialisation du mot de passe et suppression des comptes
+  (un administrateur ne peut pas supprimer son propre compte).
 
 ## Sécurité
 - Le chat est servi en HTTPS (voir plus haut). Restreins l'accès aux ports 443/8090
   à ton réseau d'administration.
-- Les mots de passe sont hachés en bcrypt. Change `JWT_SECRET` et ne le partage pas.
-- Ajoute d'autres comptes avec `create_user.py` ; il met aussi à jour un mot de passe existant.
+- Les mots de passe sont hachés en bcrypt. `JWT_SECRET` (16 caractères minimum, sinon le
+  backend refuse de démarrer) ne doit pas être partagé.
+- En ligne de commande : `python create_user.py <identifiant> <mot_de_passe>` crée un compte
+  ou change un mot de passe existant (pratique si plus personne ne peut se connecter).
