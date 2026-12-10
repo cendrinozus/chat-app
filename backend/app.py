@@ -20,7 +20,7 @@ if not N8N_CHAT_WEBHOOK_URL:
     print("ATTENTION : N8N_CHAT_WEBHOOK_URL n'est pas définie, le chat ne pourra pas joindre n8n.", flush=True)
 TOKEN_TTL_HOURS = int(os.environ.get("TOKEN_TTL_HOURS", "8"))
 # Une analyse par le LLM (Ollama sur CPU) peut prendre plusieurs minutes.
-N8N_TIMEOUT = int(os.environ.get("N8N_TIMEOUT", "600"))
+N8N_TIMEOUT = int(os.environ.get("N8N_TIMEOUT", "900"))
 CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*")
 
 app = Flask(__name__)
