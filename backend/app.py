@@ -12,7 +12,9 @@ from passlib.hash import bcrypt
 import db as database
 
 JWT_SECRET = os.environ["JWT_SECRET"]
-N8N_CHAT_WEBHOOK_URL = os.environ["N8N_CHAT_WEBHOOK_URL"]
+N8N_CHAT_WEBHOOK_URL = os.environ.get("N8N_CHAT_WEBHOOK_URL", "").strip()
+if not N8N_CHAT_WEBHOOK_URL:
+    print("ATTENTION : N8N_CHAT_WEBHOOK_URL n'est pas définie, le chat ne pourra pas joindre n8n.", flush=True)
 TOKEN_TTL_HOURS = int(os.environ.get("TOKEN_TTL_HOURS", "8"))
 CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*")
 
@@ -218,6 +220,8 @@ def chat():
 
     # La session n8n est préfixée par l'id utilisateur : chaque analyste a son fil isolé.
     session_id = f'{request.user["sub"]}:{client_session}'
+    if not N8N_CHAT_WEBHOOK_URL:
+        return jsonify({"error": "URL du webhook n8n non configurée (N8N_CHAT_WEBHOOK_URL / CHAT_N8N_WEBHOOK_URL)"}), 500
     payload = {"action": "sendMessage", "sessionId": session_id, "chatInput": message}
     try:
         r = requests.post(N8N_CHAT_WEBHOOK_URL, json=payload, timeout=150)
