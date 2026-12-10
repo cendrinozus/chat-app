@@ -71,6 +71,29 @@ CREATE_USERS_TABLE = (
     """
 )
 
+CREATE_SESSIONS_TABLE = (
+    """
+    CREATE TABLE IF NOT EXISTS chat_sessions (
+        session_id VARCHAR(191) PRIMARY KEY,
+        user_id    INT NOT NULL,
+        alert_ref  TEXT,
+        history    MEDIUMTEXT,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_chat_sessions_user (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """
+    if IS_MYSQL
+    else """
+    CREATE TABLE IF NOT EXISTS chat_sessions (
+        session_id TEXT PRIMARY KEY,
+        user_id    INTEGER NOT NULL,
+        alert_ref  TEXT,
+        history    TEXT,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+    """
+)
+
 UPSERT_USER = (
     "INSERT INTO chat_users (username, password_hash) VALUES (%s, %s) "
     + (
@@ -85,7 +108,7 @@ DEFAULT_ADMIN_PASSWORD = os.environ.get("DEFAULT_ADMIN_PASSWORD", "admin")
 
 
 def ensure_schema():
-    """Crée la table, ajoute is_admin aux anciennes tables et crée le compte admin par défaut.
+    """Crée les tables, ajoute is_admin aux anciennes tables et crée le compte admin par défaut.
 
     Le compte admin n'est créé que s'il n'existe pas : un mot de passe déjà changé est conservé.
     """
@@ -95,6 +118,7 @@ def ensure_schema():
     try:
         cur = conn.cursor()
         cur.execute(CREATE_USERS_TABLE)
+        cur.execute(CREATE_SESSIONS_TABLE)
         conn.commit()
         try:
             cur.execute("ALTER TABLE chat_users ADD COLUMN is_admin BOOLEAN NOT NULL DEFAULT FALSE")
@@ -109,6 +133,9 @@ def ensure_schema():
                 (DEFAULT_ADMIN_USERNAME, bcrypt.hash(DEFAULT_ADMIN_PASSWORD)),
             )
             print(f"Compte administrateur par défaut créé : {DEFAULT_ADMIN_USERNAME}")
+        import sessions
+
+        sessions.purge_old(cur)
         conn.commit()
         cur.close()
     finally:

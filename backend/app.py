@@ -10,6 +10,7 @@ from flask_cors import CORS
 from passlib.hash import bcrypt
 
 import db as database
+import sessions
 
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 if len(JWT_SECRET) < 16:
@@ -206,6 +207,7 @@ def delete_user(user_id):
     cur = conn.cursor()
     cur.execute("DELETE FROM chat_users WHERE id = %s", (user_id,))
     found = cur.rowcount
+    sessions.delete_for_user(cur, user_id)
     conn.commit()
     cur.close()
     conn.close()
@@ -227,7 +229,23 @@ def chat():
     session_id = f'{request.user["sub"]}:{client_session}'
     if not N8N_CHAT_WEBHOOK_URL:
         return jsonify({"error": "URL du webhook n8n non configurée (N8N_CHAT_WEBHOOK_URL / CHAT_N8N_WEBHOOK_URL)"}), 500
-    payload = {"action": "sendMessage", "sessionId": session_id, "chatInput": message}
+
+    # Le contexte (alerte chargée, historique) est tenu ici et transmis à n8n à chaque message.
+    current_ref, history = sessions.load(session_id)
+    alert_ref, premier, question = sessions.parse_message(message, current_ref)
+    if premier:
+        history = []
+    payload = {
+        "action": "sendMessage",
+        "sessionId": session_id,
+        "chatInput": message,
+        "metadata": {
+            "alertRef": alert_ref,
+            "premier": premier,
+            "question": question,
+            "history": history[-sessions.MAX_HISTORY:],
+        },
+    }
     try:
         r = requests.post(N8N_CHAT_WEBHOOK_URL, json=payload, timeout=(10, N8N_TIMEOUT))
         r.raise_for_status()
@@ -246,7 +264,13 @@ def chat():
         output = body.get("output")
     elif isinstance(body, list) and body and isinstance(body[0], dict):
         output = body[0].get("output")
-    return jsonify({"output": output or "(réponse vide)"})
+    output = output or "(réponse vide)"
+
+    if question:
+        history.append("Utilisateur: " + question)
+    history.append("Analyste: " + output)
+    sessions.save(session_id, request.user["sub"], alert_ref, history)
+    return jsonify({"output": output})
 
 
 @app.get("/api/health")
