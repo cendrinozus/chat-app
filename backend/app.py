@@ -19,6 +19,13 @@ if len(JWT_SECRET) < 16:
 N8N_CHAT_WEBHOOK_URL = os.environ.get("N8N_CHAT_WEBHOOK_URL", "").strip()
 if not N8N_CHAT_WEBHOOK_URL:
     print("ATTENTION : N8N_CHAT_WEBHOOK_URL n'est pas définie, le chat ne pourra pas joindre n8n.", flush=True)
+# Identifiants Basic Auth du nœud Chat Trigger : sans eux, n'importe quel poste joignant
+# n8n pourrait appeler le webhook directement, sans passer par l'authentification du chat.
+N8N_WEBHOOK_USER = os.environ.get("N8N_WEBHOOK_USER", "").strip()
+N8N_WEBHOOK_PASSWORD = os.environ.get("N8N_WEBHOOK_PASSWORD", "")
+N8N_AUTH = (N8N_WEBHOOK_USER, N8N_WEBHOOK_PASSWORD) if N8N_WEBHOOK_USER and N8N_WEBHOOK_PASSWORD else None
+if not N8N_AUTH:
+    print("ATTENTION : N8N_WEBHOOK_USER / N8N_WEBHOOK_PASSWORD non définies, le webhook n8n est appelé sans authentification.", flush=True)
 TOKEN_TTL_HOURS = int(os.environ.get("TOKEN_TTL_HOURS", "8"))
 # Une analyse par le LLM (Ollama sur CPU) peut prendre plusieurs minutes.
 N8N_TIMEOUT = int(os.environ.get("N8N_TIMEOUT", "900"))
@@ -222,7 +229,10 @@ def call_n8n(session_id, message, metadata):
         return None, (jsonify({"error": "URL du webhook n8n non configurée (N8N_CHAT_WEBHOOK_URL / CHAT_N8N_WEBHOOK_URL)"}), 500)
     payload = {"action": "sendMessage", "sessionId": session_id, "chatInput": message, "metadata": metadata}
     try:
-        r = requests.post(N8N_CHAT_WEBHOOK_URL, json=payload, timeout=(10, N8N_TIMEOUT))
+        r = requests.post(N8N_CHAT_WEBHOOK_URL, json=payload, auth=N8N_AUTH, timeout=(10, N8N_TIMEOUT))
+        if r.status_code in (401, 403):
+            return None, (jsonify({"error": "n8n refuse l'authentification du chat : vérifier CHAT_N8N_WEBHOOK_USER / "
+                                            "CHAT_N8N_WEBHOOK_PASSWORD et l'identifiant Basic Auth du nœud Chat Trigger"}), 502)
         r.raise_for_status()
     except requests.ReadTimeout:
         return None, (jsonify({"error": f"l'analyse n'a pas abouti en {N8N_TIMEOUT // 60} min (workflow n8n trop long)"}), 504)

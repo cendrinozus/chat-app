@@ -66,6 +66,25 @@ Quand le workflow change, importe-le dans le workflow existant (menu ⋯ → *Im
 pour garder le même webhook (`5ee3f4ac-…`), enregistre, et vérifie qu'il reste **actif**.
 Déploie le backend avant le workflow : l'ancien backend n'envoie pas de `metadata`.
 
+Le nœud « Chat log SOC » (Chat Trigger) exige une authentification **Basic Auth** : sans elle,
+tout poste joignant le port 5678 pourrait appeler le webhook en contournant la connexion
+du chat, y compris pour demander un blocage. Mise en place (une fois) :
+
+1. Dans `/opt/n8n/.env`, ajoute `CHAT_N8N_WEBHOOK_USER=soc-chat` et
+   `CHAT_N8N_WEBHOOK_PASSWORD=` suivi d'un mot de passe long (`openssl rand -hex 24`).
+2. Dans `/opt/n8n/docker-compose.yml`, service `soc-chat-api`, ajoute :
+
+       N8N_WEBHOOK_USER: ${CHAT_N8N_WEBHOOK_USER}
+       N8N_WEBHOOK_PASSWORD: ${CHAT_N8N_WEBHOOK_PASSWORD}
+
+3. Lance `deploy.sh` (le backend envoie alors l'authentification, ce que n8n accepte même
+   avant d'être protégé).
+4. Dans n8n : *Credentials* → *Basic Auth* nommé « Chat SOC backend », avec les mêmes
+   identifiant et mot de passe. Importe le workflow, ouvre « Chat log SOC » :
+   *Authentication* = *Basic Auth*, choisis cet identifiant, enregistre, workflow actif.
+
+En dev, renseigne `N8N_WEBHOOK_USER` et `N8N_WEBHOOK_PASSWORD` dans `backend/.env`.
+
 ### HTTPS
 
 Le chat est servi en HTTPS sur `https://172.20.75.98` (port 443) ; `http://172.20.75.98:8090`
@@ -163,6 +182,9 @@ Problèmes fréquents :
 ## Sécurité
 - Le chat est servi en HTTPS (voir plus haut). Restreins l'accès aux ports 443/8090
   à ton réseau d'administration.
+- Le webhook n8n du chat est protégé par Basic Auth (voir « Workflow n8n ») ; seul le
+  backend en connaît les identifiants. L'éditeur n8n (port 5678) reste à réserver aux
+  postes d'administration.
 - Les mots de passe sont hachés en bcrypt. `JWT_SECRET` (16 caractères minimum, sinon le
   backend refuse de démarrer) ne doit pas être partagé.
 - En ligne de commande : `python create_user.py <identifiant> <mot_de_passe>` crée un compte
