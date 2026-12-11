@@ -16,8 +16,11 @@ Le backend garde, pour chaque conversation, l'alerte chargée et les 12 derniers
 (table `chat_sessions`, purgée après 30 jours). À chaque message il envoie ce contexte
 au workflow dans `metadata` (`alertRef`, `premier`, `question`, `history`) ; le workflow
 ne stocke plus rien lui-même, ce qui évite les pertes de contexte entre exécutions
-simultanées. Le workflow à importer est `n8n/CIPRES SOC - 4.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
+simultanées. Le workflow à importer est `n8n/CIPRES SOC - 5.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
 (nœuds « Contexte session », « Construire prompt » et « Memoire et reponse »).
+Pour répondre sur l'hôte (IP, adresses MAC, système), le workflow lit aussi l'inventaire
+de l'agent dans l'API Wazuh (`/agents`, `/syscollector/<id>/netiface` et `netaddr`) :
+le compte « Connect Api wazhu » doit avoir le droit `syscollector:read`.
 
 Une analyse peut durer jusqu'à **15 minutes** (backend, gunicorn et nginx sont réglés en
 conséquence) ; au-delà, le chat affiche « l'analyse n'a pas abouti ».
