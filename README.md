@@ -16,7 +16,7 @@ Le backend garde, pour chaque conversation, l'alerte chargée et les 12 derniers
 (table `chat_sessions`, purgée après 30 jours). À chaque message il envoie ce contexte
 au workflow dans `metadata` (`alertRef`, `premier`, `question`, `history`) ; le workflow
 ne stocke plus rien lui-même, ce qui évite les pertes de contexte entre exécutions
-simultanées. Le workflow à importer est `n8n/CIPRES SOC - 5.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
+simultanées. Le workflow à importer est `n8n/CIPRES-SOC-9.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
 (nœuds « Contexte session », « Construire prompt » et « Memoire et reponse »).
 
 Une analyse peut durer jusqu'à **15 minutes** (backend, gunicorn et nginx sont réglés en
@@ -108,17 +108,36 @@ chargée ; « Nouvelle session » repart d'une conversation vide.
 
 ### Blocage d'IP depuis le chat (administrateurs)
 
-    /bloquer <IP>            # ajoute l'IP au groupe SOC-N8N-BLOCK de la FortiGate
-    /bloquer <IP> agent      # active response Wazuh sur l'agent de l'alerte chargée
+    /bloquer <IP>      # groupe SOC-N8N-BLOCK de la FortiGate, + agent Wazuh de l'alerte chargée
+    /debloquer <IP>    # retire l'IP de la FortiGate et des agents où elle avait été bloquée
 
 Rien n'est exécuté tout de suite : le chat affiche les boutons **Exécuter** / **Refuser**,
 comme le mail de validation. Après « Exécuter », le workflow applique les mêmes garde-fous
-que pour les alertes (IPv4 valide, IP d'infrastructure protégées, agent Wazuh réel pour le
-mode `agent`), exécute l'action, l'enregistre dans l'index `soc-n8n` (`origine: chat`,
-`demandeur`) et renvoie le résultat dans le chat. Les utilisateurs sans droits
-d'administration reçoivent un refus. Les IP protégées et l'adresse de la FortiGate sont
-définies dans le nœud « Préparer blocage (chat) » : garde-les identiques à celles de
-« Décision et garde-fous ».
+que pour les alertes (IPv4 valide, IP d'infrastructure protégées), exécute l'action,
+l'enregistre dans l'index `soc-n8n` (`origine: chat`, `demandeur`) et renvoie le résultat
+dans le chat. Les utilisateurs sans droits d'administration reçoivent un refus. Les IP
+protégées et l'adresse de la FortiGate sont définies dans « Préparer blocage (chat) » et
+« Préparer déblocage (chat) » : garde-les identiques à celles de « Décision et garde-fous ».
+
+Le blocage applique toujours la FortiGate et, si la machine de l'alerte chargée a un agent
+Wazuh, une active response sur cet agent (`netsh.exe` sous Windows, `firewall-drop` sous Linux).
+
+Le déblocage :
+1. retire l'objet `SOC-BLK-<IP>` du groupe `SOC-N8N-BLOCK` puis supprime l'objet ;
+2. cherche dans `soc-n8n` les agents où cette IP a été bloquée (détection ou chat) ;
+3. leur envoie l'active response `soc-unblock` : l'API Wazuh ne sait pas annuler une
+   active response, un script dédié doit donc être installé **sur chaque agent** concerné
+   (dossier `cipres-soc/wazuh/active-response`) :
+   - Linux : `soc-unblock.sh` dans `/var/ossec/active-response/bin/`, puis
+     `chown root:wazuh` et `chmod 750` ;
+   - Windows : `soc-unblock.cmd` **et** `soc-unblock.ps1` dans
+     `C:\Program Files (x86)\ossec-agent\active-response\bin\`.
+
+   Aucun redémarrage de l'agent n'est nécessaire. Le script écrit une ligne dans le
+   journal `active-responses.log` de l'agent.
+
+La FortiGate peut refuser un groupe d'adresses vide : pour pouvoir débloquer la dernière IP,
+garde un objet factice dans `SOC-N8N-BLOCK`.
 
 Pour voir les IP bloquées sur la FortiGate (tous les utilisateurs, lecture seule) :
 `/bloques`, ou une question comme « quelles IP sont bloquées ? ». Le chat liste les membres

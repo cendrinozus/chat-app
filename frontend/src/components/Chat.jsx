@@ -13,7 +13,7 @@ function getSessionId() {
   return s
 }
 
-const ACCUEIL = "Bonjour. Donne une référence d'alerte pour commencer : une IP, un numéro de règle comme rule.id:550, ou /load <référence>. Ensuite, pose tes questions. /bloques affiche les IP bloquées sur la FortiGate. Administrateurs : /bloquer <IP> [fortigate|agent] bloque une IP après confirmation."
+const ACCUEIL = "Bonjour. Donne une référence d'alerte pour commencer : une IP, un numéro de règle comme rule.id:550, ou /load <référence>. Ensuite, pose tes questions. /bloques affiche les IP bloquées sur la FortiGate. Administrateurs : /bloquer <IP> et /debloquer <IP>, après confirmation."
 
 export default function Chat({ token, username, isAdmin, onLogout }) {
   const [messages, setMessages] = useState([{ role: 'assistant', text: ACCUEIL }])
@@ -125,7 +125,7 @@ export default function Chat({ token, username, isAdmin, onLogout }) {
         <input
           value={input}
           onChange={e => setInput(e.target.value)}
-          placeholder="Référence (rule.id:550, une IP), question, ou /bloquer <IP>…"
+          placeholder="Référence (rule.id:550, une IP), question, /bloquer ou /debloquer <IP>…"
           disabled={busy}
         />
         <button className="btn-primary" disabled={busy || !input.trim()}>Envoyer</button>

@@ -19,11 +19,17 @@ _FIELD = re.compile(r"^[a-z0-9_.]+:\S", re.IGNORECASE)
 _LOAD = re.compile(r"^/load\s+", re.IGNORECASE)
 _BLOCK = re.compile(r"^/(?:bloquer|block)\b\s*(\S*)\s*(\S*)\s*$", re.IGNORECASE)
 _IPV4 = re.compile(r"^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$")
+_UNBLOCK = re.compile(r"^/(?:d[ée]bloquer|unblock)\b\s*(\S*)\s*$", re.IGNORECASE)
 BLOCK_MODES = {"fortigate": "bloquer_ip_fortigate", "agent": "bloquer_ip_agent"}
+UNBLOCK_ACTION = "debloquer"
 USAGE_BLOCK = (
-    "Usage : /bloquer <IP> [fortigate|agent]. « fortigate » (par défaut) ajoute l'IP au groupe "
-    "de blocage de la FortiGate ; « agent » la bloque sur l'agent Wazuh de l'alerte chargée. "
-    "/bloques affiche les IP bloquées sur la FortiGate."
+    "Usage : /bloquer <IP>. L'IP est ajoutée au groupe de blocage de la FortiGate et, si une "
+    "alerte est chargée et que sa machine a un agent Wazuh, bloquée aussi sur cet agent. "
+    "/debloquer <IP> annule un blocage ; /bloques affiche les IP bloquées sur la FortiGate."
+)
+USAGE_UNBLOCK = (
+    "Usage : /debloquer <IP>. L'IP est retirée du groupe de blocage de la FortiGate et débloquée "
+    "sur les agents Wazuh où elle avait été bloquée."
 )
 
 
@@ -61,6 +67,19 @@ def parse_block(message):
     if mode not in BLOCK_MODES:
         return None, None, f"Mode « {mode} » inconnu. " + USAGE_BLOCK
     return BLOCK_MODES[mode], ip, None
+
+
+def parse_unblock(message):
+    """Reconnaît /debloquer <IP>. Renvoie None si ce n'est pas cette commande, sinon (ip, erreur)."""
+    m = _UNBLOCK.match(message)
+    if not m:
+        return None
+    ip = m.group(1)
+    if not ip:
+        return None, USAGE_UNBLOCK
+    if not is_ipv4(ip):
+        return None, f"« {ip} » n'est pas une adresse IPv4 valide. " + USAGE_UNBLOCK
+    return ip, None
 
 
 def parse_message(message, current_ref):

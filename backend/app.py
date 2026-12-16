@@ -289,10 +289,26 @@ def chat():
         if action == "bloquer_ip_agent" and not current_ref:
             return jsonify({"output": "Le blocage sur un agent Wazuh utilise l'agent de l'alerte chargée : "
                                       "charge d'abord une alerte, ou bloque sur la FortiGate (/bloquer " + ip + ")."})
-        cible = "la FortiGate (groupe de blocage)" if action == "bloquer_ip_fortigate" else f"l'agent Wazuh de l'alerte {current_ref}"
+        cible = "la FortiGate (groupe de blocage)"
+        if current_ref:
+            cible += f" et sur l'agent Wazuh de l'alerte {current_ref}, s'il y en a un"
         return jsonify({
             "output": f"Bloquer l'IP {ip} sur {cible} ? Confirme ou refuse ci-dessous.",
             "confirm": {"action": action, "ip": ip},
+        })
+
+    # /debloquer <IP> : même principe, confirmation dans le navigateur avant toute action.
+    unblock = sessions.parse_unblock(message)
+    if unblock is not None:
+        ip, erreur = unblock
+        if erreur:
+            return jsonify({"output": erreur})
+        if not is_admin_in_db(request.user["sub"]):
+            return jsonify({"output": "Le déblocage d'IP est réservé aux administrateurs du chat."})
+        return jsonify({
+            "output": f"Débloquer l'IP {ip} sur la FortiGate et sur les agents Wazuh où elle a été bloquée ? "
+                      "Confirme ou refuse ci-dessous.",
+            "confirm": {"action": sessions.UNBLOCK_ACTION, "ip": ip},
         })
 
     # Le contexte (alerte chargée, historique) est tenu ici et transmis à n8n à chaque message.
@@ -336,19 +352,20 @@ def chat():
 @app.post("/api/block")
 @admin_required
 def block_ip():
-    """Exécute un blocage confirmé dans le chat : le workflow n8n applique ses garde-fous puis agit."""
+    """Exécute un blocage ou un déblocage confirmé dans le chat : le workflow n8n applique ses garde-fous puis agit."""
     data = request.get_json(force=True, silent=True) or {}
     action = data.get("action")
     ip = (data.get("ip") or "").strip()
-    if action not in sessions.BLOCK_MODES.values() or not sessions.is_ipv4(ip):
+    unblock = action == sessions.UNBLOCK_ACTION
+    if not (unblock or action in sessions.BLOCK_MODES.values()) or not sessions.is_ipv4(ip):
         return jsonify({"error": "action ou IP invalide"}), 400
     session_id = session_key(data)
     alert_ref, history = sessions.load(session_id)
     if action == "bloquer_ip_agent" and not alert_ref:
         return jsonify({"error": "aucune alerte chargée pour désigner l'agent Wazuh"}), 400
 
-    output, error = call_n8n(session_id, f"/bloquer {ip}", {
-        "commande": "bloquer",
+    output, error = call_n8n(session_id, f"/{'debloquer' if unblock else 'bloquer'} {ip}", {
+        "commande": "debloquer" if unblock else "bloquer",
         "action": action,
         "cible": ip,
         "demandeur": request.user["username"],
@@ -359,8 +376,7 @@ def block_ip():
     })
     if error:
         return error
-    mode = "FortiGate" if action == "bloquer_ip_fortigate" else "agent Wazuh"
-    history.append(f"Utilisateur: blocage de l'IP {ip} ({mode}) confirmé")
+    history.append(f"Utilisateur: {'déblocage' if unblock else 'blocage'} de l'IP {ip} confirmé")
     history.append("Analyste: " + output)
     sessions.save(session_id, request.user["sub"], alert_ref, history)
     return jsonify({"output": output})
