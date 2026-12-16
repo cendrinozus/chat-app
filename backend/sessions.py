@@ -22,6 +22,9 @@ _IPV4 = re.compile(r"^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3
 _UNBLOCK = re.compile(r"^/(?:d[ée]bloquer|unblock)\b\s*(\S*)\s*$", re.IGNORECASE)
 BLOCK_MODES = {"fortigate": "bloquer_ip_fortigate", "agent": "bloquer_ip_agent"}
 UNBLOCK_ACTION = "debloquer"
+# IP réservées, bloquées en permanence : jamais débloquées depuis le chat
+# (même liste que IP_NON_DEBLOCABLES du nœud n8n « Préparer déblocage (chat) »).
+IP_NON_DEBLOCABLES = {"192.0.2.255"}
 USAGE_BLOCK = (
     "Usage : /bloquer <IP>. L'IP est ajoutée au groupe de blocage de la FortiGate et, si une "
     "alerte est chargée et que sa machine a un agent Wazuh, bloquée aussi sur cet agent. "
@@ -79,6 +82,8 @@ def parse_unblock(message):
         return None, USAGE_UNBLOCK
     if not is_ipv4(ip):
         return None, f"« {ip} » n'est pas une adresse IPv4 valide. " + USAGE_UNBLOCK
+    if ip in IP_NON_DEBLOCABLES:
+        return None, f"L'IP {ip} est réservée et reste bloquée en permanence : déblocage refusé."
     return ip, None
 
 

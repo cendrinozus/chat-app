@@ -137,7 +137,9 @@ Le déblocage :
    journal `active-responses.log` de l'agent.
 
 La FortiGate peut refuser un groupe d'adresses vide : pour pouvoir débloquer la dernière IP,
-garde un objet factice dans `SOC-N8N-BLOCK`.
+garde un objet factice dans `SOC-N8N-BLOCK`. L'adresse réservée `192.0.2.255` n'est jamais
+débloquée (liste `IP_NON_DEBLOCABLES` dans `backend/sessions.py` et dans le nœud
+« Préparer déblocage (chat) »).
 
 Pour voir les IP bloquées sur la FortiGate (tous les utilisateurs, lecture seule) :
 `/bloques`, ou une question comme « quelles IP sont bloquées ? ». Le chat liste les membres

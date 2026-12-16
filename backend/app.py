@@ -359,6 +359,8 @@ def block_ip():
     unblock = action == sessions.UNBLOCK_ACTION
     if not (unblock or action in sessions.BLOCK_MODES.values()) or not sessions.is_ipv4(ip):
         return jsonify({"error": "action ou IP invalide"}), 400
+    if unblock and ip in sessions.IP_NON_DEBLOCABLES:
+        return jsonify({"error": f"l'IP {ip} est réservée et ne peut pas être débloquée"}), 403
     session_id = session_key(data)
     alert_ref, history = sessions.load(session_id)
     if action == "bloquer_ip_agent" and not alert_ref:
