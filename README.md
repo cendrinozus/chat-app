@@ -16,7 +16,7 @@ Le backend garde, pour chaque conversation, l'alerte chargée et les 12 derniers
 (table `chat_sessions`, purgée après 30 jours). À chaque message il envoie ce contexte
 au workflow dans `metadata` (`alertRef`, `premier`, `question`, `history`) ; le workflow
 ne stocke plus rien lui-même, ce qui évite les pertes de contexte entre exécutions
-simultanées. Le workflow à importer est `n8n/CIPRES-SOC-9.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
+simultanées. Le workflow à importer est `n8n/CIPRES_SOC_-_13.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
 (nœuds « Contexte session », « Construire prompt » et « Memoire et reponse »).
 
 Une analyse peut durer jusqu'à **15 minutes** (backend, gunicorn et nginx sont réglés en
@@ -125,16 +125,19 @@ Wazuh, une active response sur cet agent (`netsh.exe` sous Windows, `firewall-dr
 Le déblocage :
 1. retire l'objet `SOC-BLK-<IP>` du groupe `SOC-N8N-BLOCK` puis supprime l'objet ;
 2. cherche dans `soc-n8n` les agents où cette IP a été bloquée (détection ou chat) ;
-3. leur envoie l'active response `soc-unblock` : l'API Wazuh ne sait pas annuler une
+3. leur envoie l'active response `unblock-ip` : l'API Wazuh ne sait pas annuler une
    active response, un script dédié doit donc être installé **sur chaque agent** concerné
-   (dossier `cipres-soc/wazuh/active-response`) :
-   - Linux : `soc-unblock.sh` dans `/var/ossec/active-response/bin/`, puis
+   (dossier `cipres-soc/n8n/ACTIVE RESPONSE`, voir son `LISEZMOI.txt`) :
+   - Linux : `unblock-ip.sh` dans `/var/ossec/active-response/bin/`, puis
      `chown root:wazuh` et `chmod 750` ;
-   - Windows : `soc-unblock.cmd` **et** `soc-unblock.ps1` dans
-     `C:\Program Files (x86)\ossec-agent\active-response\bin\`.
+   - Windows : `unblock-ip.exe` dans
+     `C:\Program Files (x86)\ossec-agent\active-response\bin\`, puis `Unblock-File` sur ce fichier.
 
-   Aucun redémarrage de l'agent n'est nécessaire. Le script écrit une ligne dans le
-   journal `active-responses.log` de l'agent.
+   Aucun redémarrage de l'agent n'est nécessaire. Journal du script :
+   `/var/ossec/logs/active-responses.log` (Linux), `C:\ProgramData\soc-ar.log` (Windows).
+   Sous Windows, le script supprime **toutes** les règles du pare-feu qui visent cette IP
+   (`netsh advfirewall firewall delete rule name=all remoteip=<IP>`), y compris une éventuelle
+   règle d'autorisation créée à la main.
 
 La FortiGate peut refuser un groupe d'adresses vide : pour pouvoir débloquer la dernière IP,
 garde un objet factice dans `SOC-N8N-BLOCK`. L'adresse réservée `192.0.2.255` n'est jamais
