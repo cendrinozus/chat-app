@@ -1,12 +1,14 @@
 import os
 import uuid
 import datetime
+import traceback
 from functools import wraps
 
 import jwt
 import requests
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 from passlib.hash import bcrypt
 
 import db as database
@@ -33,6 +35,16 @@ CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "*")
 
 app = Flask(__name__)
 CORS(app, resources={r"/api/*": {"origins": CORS_ORIGINS.split(",")}})
+
+
+@app.errorhandler(Exception)
+def handle_unexpected(exc):
+    """Toute exception non gérée renvoie un JSON lisible (au lieu de « Erreur serveur »)
+    et sa trace complète va dans les logs du conteneur (docker compose logs soc-chat-api)."""
+    if isinstance(exc, HTTPException):
+        return jsonify({"error": exc.description}), exc.code
+    traceback.print_exc()
+    return jsonify({"error": f"erreur interne du backend : {type(exc).__name__}: {exc}"}), 500
 
 # Table et compte admin par défaut (admin/admin) créés au démarrage si absents.
 database.ensure_schema()
@@ -248,7 +260,10 @@ def call_n8n(session_id, message, metadata):
         output = body.get("output")
     elif isinstance(body, list) and body and isinstance(body[0], dict):
         output = body[0].get("output")
-    return output or "(réponse vide)", None
+    # output peut être absent, vide, ou (selon le nœud final) un objet : on renvoie toujours une chaîne.
+    if output is None or (isinstance(output, str) and not output.strip()):
+        return "(réponse vide)", None
+    return (output if isinstance(output, str) else str(output)), None
 
 
 def is_admin_in_db(user_id):
