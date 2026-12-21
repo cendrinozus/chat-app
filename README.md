@@ -16,7 +16,7 @@ Le backend garde, pour chaque conversation, l'alerte chargée et les 12 derniers
 (table `chat_sessions`, purgée après 30 jours). À chaque message il envoie ce contexte
 au workflow dans `metadata` (`alertRef`, `premier`, `question`, `history`) ; le workflow
 ne stocke plus rien lui-même, ce qui évite les pertes de contexte entre exécutions
-simultanées. Le workflow à importer est `n8n/CIPRES_SOC_-_14.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
+simultanées. Le workflow à importer est `n8n/CIPRES SOC - 16.json` (hors de ce dépôt, dans le dossier `cipres-soc`)
 (nœuds « Contexte session », « Construire prompt » et « Memoire et reponse »).
 
 Une analyse peut durer jusqu'à **15 minutes** (backend, gunicorn et nginx sont réglés en
